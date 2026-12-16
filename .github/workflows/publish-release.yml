@@ -1,0 +1,43 @@
+name: Publish Matcha Android Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - latest.json
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out releases repo
+        uses: actions/checkout@v4
+
+      - name: Publish draft GitHub Release for latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(jq -r '.tag // empty' latest.json)
+          VERSION_NAME=$(jq -r '.versionName // empty' latest.json)
+          VERSION_CODE=$(jq -r '.versionCode // 0' latest.json)
+          NOTES=$(jq -r '.releaseNotes // ""' latest.json)
+
+          if [ -z "$TAG" ] || [ "$VERSION_CODE" = "0" ]; then
+            echo "No release tag in latest.json; skipping publish."
+            exit 0
+          fi
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG does not exist yet; skipping."
+            exit 1
+          fi
+
+          printf '%s\n' "$NOTES" > release_notes.md
+          gh release edit "$TAG" \
+            --draft=false \
+            --latest \
+            --title "Matcha v${VERSION_NAME} (${VERSION_CODE})" \
+            --notes-file release_notes.md
